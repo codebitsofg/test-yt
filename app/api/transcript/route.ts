@@ -47,8 +47,18 @@ export async function GET(request: Request) {
     const ytDlpPath = await getYtDlpPath();
     const url = `https://www.youtube.com/watch?v=${cleanVideoId}`;
 
-    // Execute the right binary
-    const { stdout } = await execAsync(`"${ytDlpPath}" --dump-json "${url}"`);
+    // Execute the right binary with explicit node runtime to solve YouTube's PoW JS challenge on Vercel
+    // --skip-download skips video fetching (sometimes bypasses strict player blocks)
+    let stdout;
+    try {
+       const result = await execAsync(`"${ytDlpPath}" --dump-json --skip-download --js-runtimes node "${url}"`);
+       stdout = result.stdout;
+    } catch (cmdError: any) {
+        if (cmdError.message.includes('Sign in to confirm')) {
+            throw new Error('Vercel Datacenter IP is blocked by YouTube. You must either provide cookies.txt or use a proxy.');
+        }
+        throw cmdError;
+    }
     const info = JSON.parse(stdout);
 
     // Look for subtitles or automatic captions, preferring English ('en')
