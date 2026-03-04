@@ -47,15 +47,29 @@ export async function GET(request: Request) {
     const ytDlpPath = await getYtDlpPath();
     const url = `https://www.youtube.com/watch?v=${cleanVideoId}`;
 
+    // On Vercel, YouTube often blocks datacenter IPs, requiring authentication cookies.
+    // The user must provide a base64 encoded cookies.txt in the YOUTUBE_COOKIES_BASE64 environment variable.
+    let cookiesArg = '';
+    const cookiesBase64 = process.env.YOUTUBE_COOKIES_BASE64;
+    if (cookiesBase64) {
+      const cookiesPath = '/tmp/youtube-cookies.txt';
+      if (!fs.existsSync(cookiesPath)) {
+         console.log('Writing cookies.txt to /tmp');
+         fs.writeFileSync(cookiesPath, Buffer.from(cookiesBase64, 'base64').toString('utf-8'));
+      }
+      cookiesArg = `--cookies "${cookiesPath}"`;
+      console.log('Using cookies authentication');
+    }
+
     // Execute the right binary with explicit node runtime to solve YouTube's PoW JS challenge on Vercel
     // --skip-download skips video fetching (sometimes bypasses strict player blocks)
     let stdout;
     try {
-       const result = await execAsync(`"${ytDlpPath}" --dump-json --skip-download --js-runtimes node "${url}"`);
+       const result = await execAsync(`"${ytDlpPath}" ${cookiesArg} --dump-json --skip-download --js-runtimes node "${url}"`);
        stdout = result.stdout;
     } catch (cmdError: any) {
         if (cmdError.message.includes('Sign in to confirm')) {
-            throw new Error('Vercel Datacenter IP is blocked by YouTube. You must either provide cookies.txt or use a proxy.');
+            throw new Error('Vercel Datacenter IP is blocked by YouTube. You MUST set the YOUTUBE_COOKIES_BASE64 environment variable in your Vercel project settings with an exported cookies.txt file.');
         }
         throw cmdError;
     }
