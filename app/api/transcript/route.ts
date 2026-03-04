@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     // --skip-download skips video fetching (sometimes bypasses strict player blocks)
     let stdout;
     try {
-       const result = await execAsync(`"${ytDlpPath}" ${cookiesArg} --dump-json --skip-download --js-runtimes node "${url}"`);
+       const result = await execAsync(`"${ytDlpPath}" ${cookiesArg} --dump-json --skip-download --js-runtimes node "${url}"`, { maxBuffer: 1024 * 1024 * 10 });
        stdout = result.stdout;
     } catch (cmdError: any) {
         if (cmdError.message.includes('Sign in to confirm')) {
