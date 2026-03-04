@@ -1,8 +1,33 @@
 import { NextResponse } from 'next/server';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import fs from 'fs';
 
 const execAsync = promisify(exec);
+
+const YTDLP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
+const YTDLP_DEST = '/tmp/yt-dlp';
+
+async function getYtDlpPath() {
+  // If not on Linux (e.g. local Mac/Windows development), assume yt-dlp is installed globally
+  if (process.platform !== 'linux') {
+    return 'yt-dlp';
+  }
+
+  // On Vercel (Linux), download the standalone binary dynamically on cold start
+  if (!fs.existsSync(YTDLP_DEST)) {
+    console.log('Downloading yt-dlp binary...');
+    const response = await fetch(YTDLP_URL);
+    if (!response.ok) {
+        throw new Error(`Failed to download yt-dlp: ${response.statusText}`);
+    }
+    const buffer = await response.arrayBuffer();
+    fs.writeFileSync(YTDLP_DEST, Buffer.from(buffer));
+    fs.chmodSync(YTDLP_DEST, 0o777); // Make executable
+    console.log('Downloaded yt-dlp to /tmp');
+  }
+  return YTDLP_DEST;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -19,10 +44,11 @@ export async function GET(request: Request) {
     // Escape videoId just in case to prevent injection
     const cleanVideoId = videoId.replace(/[^a-zA-Z0-9_-]/g, '');
     
-    // Use yt-dlp to dump the JSON metadata for the video
-    // This requires yt-dlp to be installed on the system where this Node app runs.
+    const ytDlpPath = await getYtDlpPath();
     const url = `https://www.youtube.com/watch?v=${cleanVideoId}`;
-    const { stdout } = await execAsync(`yt-dlp --dump-json "${url}"`);
+
+    // Execute the right binary
+    const { stdout } = await execAsync(`"${ytDlpPath}" --dump-json "${url}"`);
     const info = JSON.parse(stdout);
 
     // Look for subtitles or automatic captions, preferring English ('en')
